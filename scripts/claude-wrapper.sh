@@ -1,5 +1,5 @@
 #!/bin/sh
-# claude-wrapper version: 15
+# claude-wrapper version: 16
 # Unified wrapper for claude-restart and claude-session-handoff.
 #
 # Runs claude normally. After each exit, checks per-PID flag files in
@@ -28,6 +28,10 @@
 #
 # v6 pays the two debts that backgrounding claude had quietly incurred:
 # its stdin and its exit status. See `exec 3<&0` and LAST_CLAUDE_EXIT below.
+#
+# v16: the launch's --settings file (a launch profile) is passed again to a
+# handoff successor and to a restart's --resume, which does not restore launch
+# flags; without it a profiled session came back with the full launch (BL-279).
 #
 # v14: the name file may hold the readable title (`ACME-2216 fix login
 # flow (8)`), not only the kebab address, so a successor has its display name
@@ -150,18 +154,23 @@ run_claude() {
 }
 
 # A handoff successor keeps the launch's model and effort (v9). Only the launch
-# flags are visible here: a /model change inside the session is not.
+# flags are visible here: a /model change inside the session is not. The
+# settings file (v16) is kept by a restart too: unlike the model, nothing inside
+# the session changes it, so passing it again cannot undo a choice made there.
 INHERIT_MODEL=""
 INHERIT_EFFORT=""
+INHERIT_SETTINGS=""
 _prev=""
 for _arg in "$@"; do
   case "$_prev" in
     --model) INHERIT_MODEL=$_arg ;;
     --effort) INHERIT_EFFORT=$_arg ;;
+    --settings) INHERIT_SETTINGS=$_arg ;;
   esac
   case "$_arg" in
     --model=*) INHERIT_MODEL=${_arg#--model=} ;;
     --effort=*) INHERIT_EFFORT=${_arg#--effort=} ;;
+    --settings=*) INHERIT_SETTINGS=${_arg#--settings=} ;;
   esac
   _prev=$_arg
 done
@@ -215,8 +224,14 @@ run_successor() {
       SESSION_NAME=""
     fi
   fi
+  [ -n "$INHERIT_SETTINGS" ] && set -- --settings "$INHERIT_SETTINGS" "$@"
   [ -n "$INHERIT_EFFORT" ] && set -- --effort "$INHERIT_EFFORT" "$@"
   [ -n "$INHERIT_MODEL" ] && set -- --model "$INHERIT_MODEL" "$@"
+  run_claude "$@"
+}
+
+run_resume() {
+  [ -n "$INHERIT_SETTINGS" ] && set -- "$@" --settings "$INHERIT_SETTINGS"
   run_claude "$@"
 }
 
@@ -309,9 +324,9 @@ while [ -f "$HANDOFF_FLAG" ] || [ -f "$RESTART_FLAG" ]; do
       fi
     fi
     if [ "$KEEP_NAME" = 1 ]; then
-      run_claude --resume "$SESSION_ID" --name "$SESSION_NAME"
+      run_resume --resume "$SESSION_ID" --name "$SESSION_NAME"
     else
-      run_claude --resume "$SESSION_ID"
+      run_resume --resume "$SESSION_ID"
     fi
     RESUME_EXIT=$?
     if [ $RESUME_EXIT -ne 0 ] && [ $RESUME_EXIT -lt 128 ] && [ ! -f "$RESTART_FLAG" ] && [ ! -f "$HANDOFF_FLAG" ]; then
