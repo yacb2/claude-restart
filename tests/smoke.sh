@@ -19,6 +19,9 @@
 # Usage: ./tests/smoke.sh
 
 set -e
+# The suite sandboxes $HOME; a CLAUDE_CONFIG_DIR exported by the calling
+# session would point the wrapper and hooks at the real config dir instead.
+unset CLAUDE_CONFIG_DIR
 
 REPO_RESTART="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_HANDOFF="${REPO_HANDOFF:-$(cd "$REPO_RESTART/../claude-session-handoff" && pwd)}"

@@ -12,6 +12,9 @@
 #
 # Usage: ./tests/wrapper-dispatch.sh
 set -u
+# The suite sandboxes $HOME; a CLAUDE_CONFIG_DIR exported by the calling
+# session would point the wrapper and hooks at the real config dir instead.
+unset CLAUDE_CONFIG_DIR
 
 WRAPPER="$(cd "$(dirname "$0")/.." && pwd)/scripts/claude-wrapper.sh"
 PASS=0
