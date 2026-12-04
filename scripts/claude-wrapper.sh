@@ -1,5 +1,5 @@
 #!/bin/sh
-# claude-wrapper version: 16
+# claude-wrapper version: 17
 # Unified wrapper for claude-restart and claude-session-handoff.
 #
 # Runs claude normally. After each exit, checks per-PID flag files in
@@ -28,6 +28,11 @@
 #
 # v6 pays the two debts that backgrounding claude had quietly incurred:
 # its stdin and its exit status. See `exec 3<&0` and LAST_CLAUDE_EXIT below.
+#
+# v17: every --plugin-dir of the launch (the flag repeats) is passed again, in
+# order, to a handoff successor and to a restart, like --settings: a mod loaded
+# that way was gone from the first successor on (BL-113). The list is kept
+# as single-quoted words and expanded with eval, the POSIX stand-in for an array.
 #
 # v16: the launch's --settings file (a launch profile) is passed again to a
 # handoff successor and to a restart's --resume, which does not restore launch
@@ -160,17 +165,24 @@ run_claude() {
 INHERIT_MODEL=""
 INHERIT_EFFORT=""
 INHERIT_SETTINGS=""
+INHERIT_PLUGIN_DIRS=""
+# Prints $1 as one single-quoted shell word, safe to eval whatever it holds.
+quote_word() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
 _prev=""
 for _arg in "$@"; do
   case "$_prev" in
     --model) INHERIT_MODEL=$_arg ;;
     --effort) INHERIT_EFFORT=$_arg ;;
     --settings) INHERIT_SETTINGS=$_arg ;;
+    --plugin-dir) INHERIT_PLUGIN_DIRS="$INHERIT_PLUGIN_DIRS --plugin-dir $(quote_word "$_arg")" ;;
   esac
   case "$_arg" in
     --model=*) INHERIT_MODEL=${_arg#--model=} ;;
     --effort=*) INHERIT_EFFORT=${_arg#--effort=} ;;
     --settings=*) INHERIT_SETTINGS=${_arg#--settings=} ;;
+    --plugin-dir=*) INHERIT_PLUGIN_DIRS="$INHERIT_PLUGIN_DIRS --plugin-dir $(quote_word "${_arg#--plugin-dir=}")" ;;
   esac
   _prev=$_arg
 done
@@ -224,6 +236,7 @@ run_successor() {
       SESSION_NAME=""
     fi
   fi
+  [ -n "$INHERIT_PLUGIN_DIRS" ] && eval "set -- $INHERIT_PLUGIN_DIRS \"\$@\""
   [ -n "$INHERIT_SETTINGS" ] && set -- --settings "$INHERIT_SETTINGS" "$@"
   [ -n "$INHERIT_EFFORT" ] && set -- --effort "$INHERIT_EFFORT" "$@"
   [ -n "$INHERIT_MODEL" ] && set -- --model "$INHERIT_MODEL" "$@"
@@ -232,6 +245,7 @@ run_successor() {
 
 run_resume() {
   [ -n "$INHERIT_SETTINGS" ] && set -- "$@" --settings "$INHERIT_SETTINGS"
+  [ -n "$INHERIT_PLUGIN_DIRS" ] && eval "set -- \"\$@\" $INHERIT_PLUGIN_DIRS"
   run_claude "$@"
 }
 
