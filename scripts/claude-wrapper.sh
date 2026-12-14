@@ -1,5 +1,5 @@
 #!/bin/sh
-# claude-wrapper version: 17
+# claude-wrapper version: 18
 # Unified wrapper for claude-restart and claude-session-handoff.
 #
 # Runs claude normally. After each exit, checks per-PID flag files in
@@ -28,6 +28,10 @@
 #
 # v6 pays the two debts that backgrounding claude had quietly incurred:
 # its stdin and its exit status. See `exec 3<&0` and LAST_CLAUDE_EXIT below.
+#
+# v18: the exit watcher runs with stderr on /dev/null. A SIGKILL from outside to
+# its `sleep 0.5` made the watcher's shell print a "Killed: 9" job notice, drawn
+# over claude's TUI (BL-123). The watcher has nothing of its own to report.
 #
 # v17: every --plugin-dir of the launch (the flag repeats) is passed again, in
 # order, to a handoff successor and to a restart, like --settings: a mod loaded
@@ -144,7 +148,7 @@ run_claude() {
       fi
       sleep 0.5
     done
-  ) &
+  ) 2>/dev/null &
   WATCHER_PID=$!
 
   wait "$CLAUDE_PID"
